@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Evidencias y Calificaciones</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client (Optional Cloud Sync) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom scrollbar for clean tables */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Control de Evidencias</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Gestión docente verificable</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openSettingsModal()" class="p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors flex items-center gap-1.5 text-sm font-medium" title="Configuración de escala y Supabase">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span class="hidden md:inline">Configuración</span>
+                </button>
+                <button onclick="exportCSV()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">CSV</span>
+                </button>
+                <button onclick="openBackupModal()" class="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
+                    <i data-lucide="database-backup" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Respaldo</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 overflow-x-auto border-t border-slate-100">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Panel Principal
+            </button>
+            <button onclick="switchTab('students')" id="tab-students" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="users" class="w-4 h-4"></i> Lista General y Alumnos
+            </button>
+            <button onclick="switchTab('evidences')" id="tab-evidences" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i> Subir Evidencias
+            </button>
+            <button onclick="switchTab('manual')" id="tab-manual" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="clipboard-edit" class="w-4 h-4"></i> Calificaciones Manuales
+            </button>
+            <button onclick="switchTab('trash')" id="tab-trash" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="trash-2" class="w-4 h-4"></i> Papelera
+                <span id="trash-badge" class="hidden bg-rose-100 text-rose-700 text-xs px-1.5 py-0.5 rounded-full font-semibold">0</span>
+            </button>
+            <button onclick="switchTab('history')" id="tab-history" class="nav-tab px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 whitespace-nowrap flex items-center gap-2">
+                <i data-lucide="history" class="w-4 h-4"></i> Historial
+            </button>
+        </nav>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Sync / Status Banner -->
+        <div id="sync-banner" class="mb-4 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between bg-white border border-slate-200 text-slate-600 no-print">
+            <div class="flex items-center gap-2">
+                <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="sync-text">Almacenamiento local persistente activo (IndexedDB). Los archivos PDF y PNG y todos los registros se conservan al cerrar la aplicación.</span>
+            </div>
+            <span id="scale-indicator" class="text-slate-500 font-semibold">Escala: 0 - 10</span>
+        </div>
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="view-dashboard" class="tab-view space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-slate-500">Total de alumnos</span>
+                        <div class="p-2 bg-indigo-50 text-indigo-600 rounded-lg"><i data-lucide="users" class="w-4 h-4"></i></div>
+                    </div>
+                    <p id="stat-total-students" class="text-3xl font-bold text-slate-900">0</p>
+                    <p class="text-xs text-slate-400 mt-1">Registrados activamente</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-slate-500">Evidencias recibidas</span>
+                        <div class="p-2 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="file-check" class="w-4 h-4"></i></div>
+                    </div>
+                    <p id="stat-total-evidences" class="text-3xl font-bold text-slate-900">0</p>
+                    <p class="text-xs text-slate-400 mt-1">Con archivo PDF/PNG adjunto</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-slate-500">Actividades calificadas</span>
+                        <div class="p-2 bg-amber-50 text-amber-600 rounded-lg"><i data-lucide="award" class="w-4 h-4"></i></div>
+                    </div>
+                    <p id="stat-total-graded" class="text-3xl font-bold text-slate-900">0</p>
+                    <p id="stat-graded-pct" class="text-xs text-slate-400 mt-1">Sin registros todavía</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-medium text-slate-500">Sin evidencias</span>
+                        <div class="p-2 bg-rose-50 text-rose-600 rounded-lg"><i data-lucide="alert-circle" class="w-4 h-4"></i></div>
+                    </div>
+                    <p id="stat-pending-students" class="text-3xl font-bold text-slate-900">0</p>
+                    <p class="text-xs text-slate-400 mt-1">Alumnos con 0 archivos</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Alumnos con más pendientes / menos entregas -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <h2 class="font-semibold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="clock" class="w-4 h-4 text-rose-500"></i>
+                            Alumnos con menos evidencias entregadas
+                        </h2>
+                    </div>
+                    <div id="dash-pending-list" class="p-5">
+                        <p class="text-sm text-slate-400 text-center py-6">Sin registros todavía</p>
+                    </div>
+                </div>
+
+                <!-- Últimas entregas registradas -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <h2 class="font-semibold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="upload" class="w-4 h-4 text-emerald-500"></i>
+                            Últimas entregas registradas
+                        </h2>
+                    </div>
+                    <div id="dash-recent-list" class="p-5">
+                        <p class="text-sm text-slate-400 text-center py-6">Sin registros todavía</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: LISTA GENERAL Y ALUMNOS -->
+        <section id="view-students" class="tab-view hidden space-y-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Lista General de Alumnos y Calificaciones</h2>
+                    <p class="text-sm text-slate-500">Ordenada alfabéticamente. Haz clic en un alumno para ver y gestionar su expediente completo.</p>
+                </div>
+                <button onclick="openStudentModal()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium shadow-sm transition-colors flex items-center justify-center gap-2 whitespace-nowrap">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i> Agregar Alumno
+                </button>
+            </div>
+
+            <!-- Search and Filters -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="filter-search" oninput="renderStudentsTable()" placeholder="Buscar por nombre..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <select id="filter-sort" onchange="renderStudentsTable()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="lastName-asc">Orden: Apellido (A - Z)</option>
+                    <option value="lastName-desc">Orden: Apellido (Z - A)</option>
+                    <option value="firstName-asc">Orden: Nombre (A - Z)</option>
+                    <option value="evidences-desc">Más evidencias primero</option>
+                    <option value="avg-desc">Mayor resultado primero</option>
+                </select>
+                <select id="filter-evidences" onchange="renderStudentsTable()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all">Evidencias: Todos</option>
+                    <option value="with">Con evidencias entregadas</option>
+                    <option value="without">Sin evidencias entregadas</option>
+                </select>
+                <select id="filter-grade" onchange="renderStudentsTable()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all">Calificaciones: Todas</option>
+                    <option value="graded">Con calificaciones registradas</option>
+                    <option value="pending">Sin calificaciones (Pendiente)</option>
+                </select>
+            </div>
+
+            <!-- Main Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="px-4 py-3.5 w-12 text-center">#</th>
+                                <th class="px-4 py-3.5">Nombre del alumno</th>
+                                <th class="px-4 py-3.5 text-center">Trabajos (PDF/PNG)</th>
+                                <th class="px-4 py-3.5">Evidencias registradas</th>
+                                <th class="px-4 py-3.5">Calificaciones detalladas</th>
+                                <th class="px-4 py-3.5 text-center">% Configurado</th>
+                                <th class="px-4 py-3.5 text-center">Resultado Ponderado</th>
+                                <th class="px-4 py-3.5 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="students-table-body" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="8" class="px-4 py-12 text-center text-slate-400">Sin registros todavía. Agrega tu primer alumno para comenzar.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: SUBIR EVIDENCIAS (PDF / PNG) -->
+        <section id="view-evidences" class="tab-view hidden space-y-6">
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="file-up" class="w-5 h-5 text-indigo-600"></i>
+                        Subir Evidencia de Trabajo (PDF / PNG)
+                    </h2>
+                    <p class="text-sm text-slate-500 mt-0.5">La fecha y hora exacta se registrarán automáticamente con la hora local de tu dispositivo.</p>
+                </div>
+                <form id="form-evidence" onsubmit="handleEvidenceSubmit(event)" class="p-6 space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Alumno *</label>
+                            <select id="ev-student" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="">Selecciona un alumno...</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Nombre del trabajo / evidencia *</label>
+                            <input type="text" id="ev-title" required placeholder="Ej. Ensayo Unidad 1" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Archivo adjunto (solo PDF o PNG) *</label>
+                            <input type="file" id="ev-file" accept=".pdf,.png,application/pdf,image/png" required class="w-full px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-sm file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                            <p class="text-xs text-slate-400 mt-1">Tamaño máximo recomendado: 10 MB. Formatos permitidos: .pdf, .png</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Calificación obtenida <span class="text-slate-400 font-normal">(opcional)</span></label>
+                            <input type="number" step="0.01" id="ev-grade" placeholder="Dejar vacío si está pendiente" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Porcentaje de valor (%) <span class="text-slate-400 font-normal">(opcional)</span></label>
+                            <input type="number" step="0.01" min="0" max="100" id="ev-percentage" placeholder="Ej. 20" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Observaciones del docente <span class="text-slate-400 font-normal">(opcional)</span></label>
+                            <textarea id="ev-notes" rows="2" placeholder="Comentarios sobre el trabajo entregado..." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-2">
+                        <button type="submit" id="btn-submit-evidence" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i> Guardar Evidencia
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 4: CALIFICACIONES MANUALES (SIN ARCHIVOS) -->
+        <section id="view-manual" class="tab-view hidden space-y-6">
+            <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-6 py-5 border-b border-slate-100 bg-slate-50/50">
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="clipboard-edit" class="w-5 h-5 text-emerald-600"></i>
+                        Registrar Calificación Manual (Sin Archivo)
+                    </h2>
+                    <p class="text-sm text-slate-500 mt-0.5">Estos registros aparecen en el expediente del alumno y cuentan en el cálculo ponderado, pero NO se cuentan como evidencias con archivo.</p>
+                </div>
+                <form id="form-manual" onsubmit="handleManualSubmit(event)" class="p-6 space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Alumno *</label>
+                            <select id="man-student" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="">Selecciona un alumno...</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Nombre de la actividad *</label>
+                            <input type="text" id="man-title" required placeholder="Ej. Examen parcial, Participación, Actividad oral" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Calificación *</label>
+                            <input type="number" step="0.01" id="man-grade" required placeholder="Ej. 9.5" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Porcentaje de valor (%) <span class="text-slate-400 font-normal">(opcional)</span></label>
+                            <input type="number" step="0.01" min="0" max="100" id="man-percentage" placeholder="Ej. 30" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1.5">Observaciones <span class="text-slate-400 font-normal">(opcional)</span></label>
+                            <textarea id="man-notes" rows="2" placeholder="Observación opcional..." class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        </div>
+                    </div>
+                    <div class="flex justify-end pt-2">
+                        <button type="submit" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i> Guardar Calificación Manual
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- TAB 5: PAPELERA DE RECICLAJE -->
+        <section id="view-trash" class="tab-view hidden space-y-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="trash-2" class="w-5 h-5 text-rose-600"></i>
+                        Papelera de Reciclaje
+                    </h2>
+                    <p class="text-sm text-slate-500">Los registros eliminados permanecen aquí. Puedes restaurarlos o eliminarlos definitivamente.</p>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="px-4 py-3.5">Tipo</th>
+                                <th class="px-4 py-3.5">Descripción</th>
+                                <th class="px-4 py-3.5">Fecha de eliminación</th>
+                                <th class="px-4 py-3.5 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trash-table-body" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="4" class="px-4 py-12 text-center text-slate-400">La papelera está vacía.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 6: HISTORIAL DE CAMBIOS -->
+        <section id="view-history" class="tab-view hidden space-y-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="history" class="w-5 h-5 text-indigo-600"></i>
+                    Historial de Cambios y Auditoría
+                </h2>
+                <p class="text-sm text-slate-500">Registro verificable de todas las creaciones, ediciones, eliminaciones y restauraciones.</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="px-4 py-3.5">Fecha y hora</th>
+                                <th class="px-4 py-3.5">Elemento</th>
+                                <th class="px-4 py-3.5">Cambio realizado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body" class="divide-y divide-slate-100 text-sm">
+                            <tr>
+                                <td colspan="3" class="px-4 py-12 text-center text-slate-400">Sin registros todavía.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL: EXPEDIENTE INDIVIDUAL DEL ALUMNO -->
+    <div id="modal-profile" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 id="profile-name" class="text-lg font-bold text-slate-900">Expediente del Alumno</h3>
+                    <p id="profile-meta" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+                <div class="flex items-center gap-2 no-print">
+                    <button onclick="printProfile()" class="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5">
+                        <i data-lucide="printer" class="w-3.5 h-3.5"></i> Reporte PDF
+                    </button>
+                    <button onclick="closeModal('modal-profile')" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div id="profile-content" class="p-6 overflow-y-auto space-y-6"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: AGREGAR / EDITAR ALUMNO -->
+    <div id="modal-student" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="modal-student-title" class="text-base font-bold text-slate-900">Agregar Alumno</h3>
+                <button onclick="closeModal('modal-student')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="form-student" onsubmit="handleStudentSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="stu-id">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Nombre(s) *</label>
+                    <input type="text" id="stu-first" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Apellidos *</label>
+                    <input type="text" id="stu-last" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-student')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: EDITAR REGISTRO (EVIDENCIA O MANUAL) -->
+    <div id="modal-edit-record" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="modal-edit-title" class="text-base font-bold text-slate-900">Editar Registro</h3>
+                <button onclick="closeModal('modal-edit-record')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="form-edit-record" onsubmit="handleEditRecordSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="edit-rec-id">
+                <input type="hidden" id="edit-rec-type">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Nombre del trabajo / actividad *</label>
+                    <input type="text" id="edit-rec-title" required class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Calificación</label>
+                        <input type="number" step="0.01" id="edit-rec-grade" placeholder="Pendiente" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Porcentaje (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" id="edit-rec-pct" placeholder="Sin asignar" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Fecha</label>
+                        <input type="date" id="edit-rec-date" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Hora</label>
+                        <input type="time" step="1" id="edit-rec-time" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                    </div>
+                </div>
+                <div id="edit-file-wrapper" class="hidden">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Reemplazar archivo PDF/PNG <span class="text-slate-400 font-normal">(opcional)</span></label>
+                    <input type="file" id="edit-rec-file" accept=".pdf,.png,application/pdf,image/png" class="w-full px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Observaciones</label>
+                    <textarea id="edit-rec-notes" rows="2" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-edit-record')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: VISOR DE ARCHIVOS (PDF / PNG) -->
+    <div id="modal-viewer" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <h3 id="viewer-title" class="text-sm font-bold text-slate-900 truncate">Vista previa de archivo</h3>
+                <div class="flex items-center gap-2">
+                    <a id="viewer-download" href="#" download class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 hover:bg-indigo-700">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar
+                    </a>
+                    <button onclick="closeViewer()" class="p-1.5 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+            </div>
+            <div id="viewer-body" class="flex-1 bg-slate-100 flex items-center justify-center overflow-auto p-4"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONFIGURACIÓN (ESCALA Y SUPABASE) -->
+    <div id="modal-settings" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Configuración del Sistema</h3>
+                <button onclick="closeModal('modal-settings')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-5">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1.5">Escala de calificación</label>
+                    <select id="setting-scale" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                        <option value="10">0 a 10</option>
+                        <option value="100">0 a 100</option>
+                    </select>
+                </div>
+                <div class="border-t border-slate-100 pt-4 space-y-3">
+                    <h4 class="text-sm font-semibold text-slate-800">Conexión con Supabase (Opcional)</h4>
+                    <p class="text-xs text-slate-500">Si cuentas con un proyecto Supabase con tus tablas y bucket, ingresa tus claves públicas (Anon Key) para sincronización en la nube.</p>
+                    <input type="text" id="setting-sb-url" placeholder="https://tu-proyecto.supabase.co" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                    <input type="text" id="setting-sb-key" placeholder="Anon Public Key" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="closeModal('modal-settings')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium">Cancelar</button>
+                    <button onclick="saveSettings()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium">Guardar Configuración</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: RESPALDO Y RESTAURACIÓN -->
+    <div id="modal-backup" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Respaldo y Restauración</h3>
+                <button onclick="closeModal('modal-backup')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-5">
+                <div class="p-4 bg-indigo-50 rounded-xl border border-indigo-100 space-y-2">
+                    <h4 class="text-sm font-semibold text-indigo-900">Descargar respaldo completo</h4>
+                    <p class="text-xs text-indigo-700">Exporta todos los alumnos, calificaciones, evidencias, papelera e historial en un archivo JSON.</p>
+                    <button onclick="downloadJSONBackup()" class="w-full mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2">
+                        <i data-lucide="download" class="w-4 h-4"></i> Descargar Respaldo (.json)
+                    </button>
+                </div>
+                <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                    <h4 class="text-sm font-semibold text-slate-900">Restaurar desde respaldo</h4>
+                    <p class="text-xs text-slate-600">Carga un archivo JSON generado anteriormente para restaurar toda tu información.</p>
+                    <input type="file" id="restore-file" accept=".json" onchange="restoreJSONBackup(event)" class="w-full mt-2 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONFIRMACIÓN PERSONALIZADA (SIN alert/confirm) -->
+    <div id="modal-confirm" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm overflow-hidden p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold text-slate-900">¿Estás segura de que deseas eliminar este registro?</h3>
+            <p id="confirm-msg" class="text-sm text-slate-500">El registro se moverá a la papelera de reciclaje y podrás restaurarlo cuando lo necesites.</p>
+            <div class="flex justify-center gap-3 pt-2">
+                <button onclick="closeModal('modal-confirm')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-medium">Cancelar</button>
+                <button id="confirm-yes-btn" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-sm font-medium">Confirmar eliminación</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-[70] hidden px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white flex items-center gap-2 transition-all"></div>
+
+    <script>
+        // ============================================================
+        // STATE & INDEXEDDB PERSISTENCE LAYER
+        // ============================================================
+        const DB_NAME = 'ControlEvidenciasDB_v1';
+        const DB_VERSION = 1;
+        let db = null;
+
+        let state = {
+            students: [],   // { id, firstName, lastName, deleted, deletedAt, createdAt }
+            evidences: [],  // { id, studentId, title, fileName, fileType, fileId, date, time, grade, percentage, notes, deleted, deletedAt, createdAt }
+            manuals: [],    // { id, studentId, title, grade, percentage, notes, date, time, deleted, deletedAt, createdAt }
+            history: [],    // { id, timestamp, entity, change }
+            settings: {
+                scale: 10,
+                supabaseUrl: '',
+                supabaseKey: ''
+            }
+        };
+
+        let activeProfileId = null;
+        let currentViewerUrl = null;
+
+        // Open IndexedDB for persistent storage of records AND binary PDF/PNG files
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    const idb = e.target.result;
+                    if (!idb.objectStoreNames.contains('appState')) {
+                        idb.createObjectStore('appState', { keyPath: 'key' });
+                    }
+                    if (!idb.objectStoreNames.contains('files')) {
+                        idb.createObjectStore('files', { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function loadState() {
+            return new Promise((resolve) => {
+                const tx = db.transaction('appState', 'readonly');
+                const store = tx.objectStore('appState');
+                const req = store.get('main');
+                req.onsuccess = () => {
+                    if (req.result && req.result.data) {
+                        state = { ...state, ...req.result.data };
+                    }
+                    resolve();
+                };
+                req.onerror = () => resolve();
+            });
+        }
+
+        async function saveState() {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('appState', 'readwrite');
+                const store = tx.objectStore('appState');
+                const req = store.put({ key: 'main', data: state });
+                req.onsuccess = () => resolve();
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveFileBlob(id, blob, name, type) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('files', 'readwrite');
+                const store = tx.objectStore('files');
+                const req = store.put({ id, blob, name, type });
+                req.onsuccess = () => resolve();
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function getFileBlob(id) {
+            return new Promise((resolve) => {
+                const tx = db.transaction('files', 'readonly');
+                const store = tx.objectStore('files');
+                const req = store.get(id);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => resolve(null);
+            });
+        }
+
+        async function deleteFileBlob(id) {
+            return new Promise((resolve) => {
+                const tx = db.transaction('files', 'readwrite');
+                const store = tx.objectStore('files');
+                store.delete(id);
+                tx.oncomplete = () => resolve();
+            });
+        }
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+        function uid() {
+            return crypto.randomUUID ? crypto.randomUUID() : 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+        }
+
+        function getNowLocal() {
+            const now = new Date();
+            const date = now.toISOString().split('T')[0]; // YYYY-MM-DD
+            const time = now.toTimeString().split(' ')[0]; // HH:MM:SS
+            return { date, time, full: `${date} ${time}` };
+        }
+
+        function addHistory(entity, change) {
+            const { full } = getNowLocal();
+            state.history.unshift({ id: uid(), timestamp: full, entity, change });
+            if (state.history.length > 500) state.history.pop();
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.className = `fixed bottom-5 right-5 z-[70] px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white flex items-center gap-2 ${
+                type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-800' : 'bg-emerald-600'
+            }`;
+            toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4"></i><span>${msg}</span>`;
+            toast.classList.remove('hidden');
+            lucide.createIcons();
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+        }
+
+        function openConfirm(title, message, onYes) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-msg').textContent = message;
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                closeModal('modal-confirm');
+                onYes();
+            };
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${tabId}`).classList.remove('hidden');
+            document.querySelectorAll('.nav-tab').forEach(el => {
+                el.classList.remove('border-indigo-600', 'text-indigo-600');
+                el.classList.add('border-transparent', 'text-slate-600');
+            });
+            const activeTab = document.getElementById(`tab-${tabId}`);
+            activeTab.classList.add('border-indigo-600', 'text-indigo-600');
+            activeTab.classList.remove('border-transparent', 'text-slate-600');
+            renderAll();
+        }
+
+        function getActiveStudents() {
+            return state.students.filter(s => !s.deleted);
+        }
+
+        function getStudentEvidences(studentId) {
+            return state.evidences.filter(e => !e.deleted && e.studentId === studentId);
+        }
+
+        function getStudentManuals(studentId) {
+            return state.manuals.filter(m => !m.deleted && m.studentId === studentId);
+        }
+
+        // Strict Weighted Calculation: NO invented grades, NO auto-fill percentages
+        function calculateStudentStats(studentId) {
+            const evs = getStudentEvidences(studentId);
+            const mans = getStudentManuals(studentId);
+            const allItems = [...evs, ...mans];
+
+            let totalPct = 0;
+            let weightedSum = 0;
+            let gradedCount = 0;
+            let hasAnyPct = false;
+            let simpleSum = 0;
+
+            allItems.forEach(item => {
+                const hasGrade = item.grade !== null && item.grade !== '' && !isNaN(parseFloat(item.grade));
+                const hasPct = item.percentage !== null && item.percentage !== '' && !isNaN(parseFloat(item.percentage));
+                const g = hasGrade ? parseFloat(item.grade) : 0;
+                const p = hasPct ? parseFloat(item.percentage) : 0;
+
+                if (hasPct) {
+                    totalPct += p;
+                    hasAnyPct = true;
+                }
+                if (hasGrade) {
+                    gradedCount++;
+                    simpleSum += g;
+                    if (hasPct) {
+                        weightedSum += g * (p / 100);
+                    }
+                }
+            });
+
+            return {
+                evidencesCount: evs.length,
+                manualsCount: mans.length,
+                totalItems: allItems.length,
+                gradedCount,
+                totalPct: Math.round(totalPct * 100) / 100,
+                hasAnyPct,
+                weightedResult: (hasAnyPct && gradedCount > 0) ? Math.round(weightedSum * 100) / 100 : null,
+                simpleAvg: gradedCount > 0 ? Math.round((simpleSum / gradedCount) * 100) / 100 : null
+            };
+        }
+
+        // ============================================================
+        // RENDER FUNCTIONS
+        // ============================================================
+        function renderAll() {
+            document.getElementById('scale-indicator').textContent = `Escala: 0 - ${state.settings.scale}`;
+            renderStudentSelects();
+            renderDashboard();
+            renderStudentsTable();
+            renderTrash();
+            renderHistory();
+            if (activeProfileId && !document.getElementById('modal-profile').classList.contains('hidden')) {
+                renderProfile(activeProfileId);
+            }
+            lucide.createIcons();
+        }
+
+        function renderStudentSelects() {
+            const students = getActiveStudents().sort((a, b) => a.lastName.localeCompare(b.lastName));
+            const opts = `<option value="">Selecciona un alumno...</option>` +
+                students.map(s => `<option value="${s.id}">${s.lastName}, ${s.firstName}</option>`).join('');
+            document.getElementById('ev-student').innerHTML = opts;
+            document.getElementById('man-student').innerHTML = opts;
+        }
+
+        function renderDashboard() {
+            const students = getActiveStudents();
+            const activeEvs = state.evidences.filter(e => !e.deleted);
+            const activeMans = state.manuals.filter(m => !m.deleted);
+            const allActivities = [...activeEvs, ...activeMans];
+            const gradedActivities = allActivities.filter(a => a.grade !== null && a.grade !== '' && !isNaN(parseFloat(a.grade)));
+            const studentsWithoutEv = students.filter(s => getStudentEvidences(s.id).length === 0);
+
+            document.getElementById('stat-total-students').textContent = students.length;
+            document.getElementById('stat-total-evidences').textContent = activeEvs.length;
+            document.getElementById('stat-total-graded').textContent = gradedActivities.length;
+            document.getElementById('stat-pending-students').textContent = studentsWithoutEv.length;
+
+            const pctEl = document.getElementById('stat-graded-pct');
+            if (allActivities.length === 0) {
+                pctEl.textContent = 'Sin registros todavía';
+            } else {
+                const pct = Math.round((gradedActivities.length / allActivities.length) * 100);
+                pctEl.textContent = `${pct}% de ${allActivities.length} actividades calificadas`;
+            }
+
+            // Alumnos con menos evidencias entregadas
+            const pendingContainer = document.getElementById('dash-pending-list');
+            if (students.length === 0) {
+                pendingContainer.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">Sin registros todavía</p>`;
+            } else {
+                const sorted = [...students]
+                    .map(s => ({ s, count: getStudentEvidences(s.id).length }))
+                    .sort((a, b) => a.count - b.count)
+                    .slice(0, 6);
+                pendingContainer.innerHTML = `<div class="divide-y divide-slate-100">` + sorted.map(({ s, count }) => `
+                    <div class="py-2.5 flex items-center justify-between text-sm">
+                        <button onclick="openProfile('${s.id}')" class="font-medium text-slate-800 hover:text-indigo-600 text-left">${s.lastName}, ${s.firstName}</button>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${count === 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600'}">${count} evidencia(s)</span>
+                    </div>
+                `).join('') + `</div>`;
+            }
+
+            // Últimas entregas registradas
+            const recentContainer = document.getElementById('dash-recent-list');
+            if (activeEvs.length === 0) {
+                recentContainer.innerHTML = `<p class="text-sm text-slate-400 text-center py-6">Sin registros todavía</p>`;
+            } else {
+                const recent = [...activeEvs].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 6);
+                recentContainer.innerHTML = `<div class="divide-y divide-slate-100">` + recent.map(e => {
+                    const st = state.students.find(s => s.id === e.studentId);
+                    const name = st ? `${st.firstName} ${st.lastName}` : 'Alumno';
+                    return `
+                        <div class="py-2.5 flex items-center justify-between text-sm gap-2">
+                            <div class="min-w-0">
+                                <p class="font-medium text-slate-800 truncate">${e.title}</p>
+                                <p class="text-xs text-slate-500">${name} • ${e.date} ${e.time}</p>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-xs font-semibold whitespace-nowrap ${e.grade !== null && e.grade !== '' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+                                ${e.grade !== null && e.grade !== '' ? e.grade : 'Pendiente'}
+                            </span>
+                        </div>
+                    `;
+                }).join('') + `</div>`;
+            }
+        }
+
+        function renderStudentsTable() {
+            const tbody = document.getElementById('students-table-body');
+            let students = getActiveStudents();
+            const search = document.getElementById('filter-search').value.trim().toLowerCase();
+            const sortMode = document.getElementById('filter-sort').value;
+            const evFilter = document.getElementById('filter-evidences').value;
+            const grFilter = document.getElementById('filter-grade').value;
+
+            if (search) {
+                students = students.filter(s => `${s.firstName} ${s.lastName}`.toLowerCase().includes(search));
+            }
+
+            let rows = students.map(s => ({ student: s, stats: calculateStudentStats(s.id) }));
+
+            if (evFilter === 'with') rows = rows.filter(r => r.stats.evidencesCount > 0);
+            if (evFilter === 'without') rows = rows.filter(r => r.stats.evidencesCount === 0);
+            if (grFilter === 'graded') rows = rows.filter(r => r.stats.gradedCount > 0);
+            if (grFilter === 'pending') rows = rows.filter(r => r.stats.gradedCount === 0);
+
+            rows.sort((a, b) => {
+                if (sortMode === 'lastName-asc') return a.student.lastName.localeCompare(b.student.lastName);
+                if (sortMode === 'lastName-desc') return b.student.lastName.localeCompare(a.student.lastName);
+                if (sortMode === 'firstName-asc') return a.student.firstName.localeCompare(b.student.firstName);
+                if (sortMode === 'evidences-desc') return b.stats.evidencesCount - a.stats.evidencesCount;
+                if (sortMode === 'avg-desc') return (b.stats.weightedResult ?? b.stats.simpleAvg ?? -1) - (a.stats.weightedResult ?? a.stats.simpleAvg ?? -1);
+                return 0;
+            });
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-12 text-center text-slate-400">Sin registros todavía.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(({ student: s, stats }, idx) => {
+                const evs = getStudentEvidences(s.id);
+                const mans = getStudentManuals(s.id);
+                const allItems = [...evs, ...mans];
+
+                const evSummary = evs.length === 0
+                    ? `<span class="text-xs text-slate-400">Pendiente</span>`
+                    : `<div class="flex flex-wrap gap-1">${evs.map(e => `<span class="px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded text-xs truncate max-w-[140px]" title="${e.title}">${e.title}</span>`).join('')}</div>`;
+
+                const gradesSummary = allItems.length === 0
+                    ? `<span class="text-xs text-slate-400">Pendiente</span>`
+                    : `<div class="space-y-0.5 text-xs">${allItems.map(i => `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-slate-600 truncate max-w-[110px]">${i.title}:</span>
+                            <span class="font-semibold ${i.grade !== null && i.grade !== '' ? 'text-slate-900' : 'text-amber-600'}">${i.grade !== null && i.grade !== '' ? i.grade : 'Pendiente'}${i.percentage ? ` (${i.percentage}%)` : ''}</span>
+                        </div>
+                    `).join('')}</div>`;
+
+                const pctBadge = !stats.hasAnyPct
+                    ? `<span class="text-xs text-slate-400">—</span>`
+                    : stats.totalPct === 100
+                        ? `<span class="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-full text-xs font-semibold">100%</span>`
+                        : `<span class="px-2 py-0.5 bg-amber-50 text-amber-700 rounded-full text-xs font-semibold" title="Los porcentajes no suman 100%">${stats.totalPct}% ⚠</span>`;
+
+                const resultText = stats.weightedResult !== null
+                    ? `<span class="font-bold text-indigo-700">${stats.weightedResult}</span> <span class="text-[10px] text-slate-400">pond.</span>`
+                    : stats.simpleAvg !== null
+                        ? `<span class="font-semibold text-slate-700">${stats.simpleAvg}</span> <span class="text-[10px] text-slate-400">prom.</span>`
+                        : `<span class="text-xs text-slate-400">Pendiente</span>`;
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="px-4 py-3 text-center text-slate-400 font-medium">${idx + 1}</td>
+                        <td class="px-4 py-3">
+                            <button onclick="openProfile('${s.id}')" class="font-semibold text-slate-900 hover:text-indigo-600 text-left">
+                                ${s.lastName}, ${s.firstName}
+                            </button>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${stats.evidencesCount > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+                                ${stats.evidencesCount}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3">${evSummary}</td>
+                        <td class="px-4 py-3">${gradesSummary}</td>
+                        <td class="px-4 py-3 text-center">${pctBadge}</td>
+                        <td class="px-4 py-3 text-center">${resultText}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button onclick="openProfile('${s.id}')" class="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg" title="Ver expediente"><i data-lucide="folder-open" class="w-4 h-4"></i></button>
+                            <button onclick="openStudentModal('${s.id}')" class="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg" title="Editar alumno"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                            <button onclick="confirmDeleteStudent('${s.id}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Eliminar alumno"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openProfile(studentId) {
+            activeProfileId = studentId;
+            renderProfile(studentId);
+            document.getElementById('modal-profile').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function renderProfile(studentId) {
+            const s = state.students.find(x => x.id === studentId);
+            if (!s) return;
+            const stats = calculateStudentStats(studentId);
+            const evs = getStudentEvidences(studentId).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+            const mans = getStudentManuals(studentId).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+
+            document.getElementById('profile-name').textContent = `${s.firstName} ${s.lastName}`;
+            document.getElementById('profile-meta').textContent = `Evidencias (archivos): ${stats.evidencesCount} | Actividades manuales: ${stats.manualsCount} | Porcentaje configurado: ${stats.totalPct}%`;
+
+            const pctWarning = (stats.hasAnyPct && stats.totalPct !== 100)
+                ? `<div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0"></i>
+                    <span><strong>Aviso informativo:</strong> Los porcentajes asignados a este alumno suman <strong>${stats.totalPct}%</strong> (no suman 100%). El sistema no completa ni inventa porcentajes faltantes.</span>
+                </div>`
+                : '';
+
+            const evsHtml = evs.length === 0
+                ? `<p class="text-sm text-slate-400 py-4 text-center">Sin evidencias con archivo todavía.</p>`
+                : `<div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                            <tr>
+                                <th class="px-3 py-2.5">Trabajo</th>
+                                <th class="px-3 py-2.5">Fecha y hora</th>
+                                <th class="px-3 py-2.5">Calif.</th>
+                                <th class="px-3 py-2.5">%</th>
+                                <th class="px-3 py-2.5">Observaciones</th>
+                                <th class="px-3 py-2.5 text-right no-print">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${evs.map(e => `
+                                <tr>
+                                    <td class="px-3 py-2.5 font-medium text-slate-900">${e.title}<div class="text-[11px] text-slate-400 font-normal">${e.fileName}</div></td>
+                                    <td class="px-3 py-2.5 text-slate-600">${e.date}<br>${e.time}</td>
+                                    <td class="px-3 py-2.5 font-bold ${e.grade !== null && e.grade !== '' ? 'text-emerald-700' : 'text-amber-600'}">${e.grade !== null && e.grade !== '' ? e.grade : 'Pendiente'}</td>
+                                    <td class="px-3 py-2.5">${e.percentage ? e.percentage + '%' : '—'}</td>
+                                    <td class="px-3 py-2.5 text-slate-500 max-w-[160px] truncate">${e.notes || '—'}</td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap no-print">
+                                        <button onclick="viewFile('${e.fileId}', '${e.title}')" class="p-1 text-indigo-600 hover:bg-indigo-50 rounded" title="Ver archivo"><i data-lucide="eye" class="w-4 h-4"></i></button>
+                                        <button onclick="downloadFile('${e.fileId}', '${e.fileName}')" class="p-1 text-emerald-600 hover:bg-emerald-50 rounded" title="Descargar"><i data-lucide="download" class="w-4 h-4"></i></button>
+                                        <button onclick="openEditRecord('${e.id}', 'evidence')" class="p-1 text-slate-600 hover:bg-slate-100 rounded" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                        <button onclick="confirmDeleteRecord('${e.id}', 'evidence')" class="p-1 text-rose-600 hover:bg-rose-50 rounded" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+
+            const mansHtml = mans.length === 0
+                ? `<p class="text-sm text-slate-400 py-4 text-center">Sin calificaciones manuales todavía.</p>`
+                : `<div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                            <tr>
+                                <th class="px-3 py-2.5">Actividad</th>
+                                <th class="px-3 py-2.5">Fecha</th>
+                                <th class="px-3 py-2.5">Calif.</th>
+                                <th class="px-3 py-2.5">%</th>
+                                <th class="px-3 py-2.5">Observaciones</th>
+                                <th class="px-3 py-2.5 text-right no-print">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${mans.map(m => `
+                                <tr>
+                                    <td class="px-3 py-2.5 font-medium text-slate-900">${m.title}</td>
+                                    <td class="px-3 py-2.5 text-slate-600">${m.date}</td>
+                                    <td class="px-3 py-2.5 font-bold text-emerald-700">${m.grade}</td>
+                                    <td class="px-3 py-2.5">${m.percentage ? m.percentage + '%' : '—'}</td>
+                                    <td class="px-3 py-2.5 text-slate-500 max-w-[160px] truncate">${m.notes || '—'}</td>
+                                    <td class="px-3 py-2.5 text-right whitespace-nowrap no-print">
+                                        <button onclick="openEditRecord('${m.id}', 'manual')" class="p-1 text-slate-600 hover:bg-slate-100 rounded" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                        <button onclick="confirmDeleteRecord('${m.id}', 'manual')" class="p-1 text-rose-600 hover:bg-rose-50 rounded" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>`;
+
+            document.getElementById('profile-content').innerHTML = `
+                ${pctWarning}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                        <p class="text-xs text-slate-500">Evidencias (archivos)</p>
+                        <p class="text-xl font-bold text-slate-900">${stats.evidencesCount}</p>
+                    </div>
+                    <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                        <p class="text-xs text-slate-500">% Total Configurado</p>
+                        <p class="text-xl font-bold text-slate-900">${stats.totalPct}%</p>
+                    </div>
+                    <div class="p-3.5 bg-indigo-50 rounded-xl border border-indigo-100 text-center">
+                        <p class="text-xs text-indigo-700">Resultado Acumulado</p>
+                        <p class="text-xl font-bold text-indigo-800">${stats.weightedResult !== null ? stats.weightedResult : (stats.simpleAvg !== null ? stats.simpleAvg : 'Pendiente')}</p>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    <h4 class="font-semibold text-slate-900 text-sm">Evidencias con Archivo Adjunto (PDF / PNG)</h4>
+                    ${evsHtml}
+                </div>
+                <div class="space-y-2">
+                    <h4 class="font-semibold text-slate-900 text-sm">Calificaciones Manuales (Sin Archivo)</h4>
+                    ${mansHtml}
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function renderTrash() {
+            const delStudents = state.students.filter(s => s.deleted).map(s => ({ type: 'student', id: s.id, desc: `Alumno: ${s.firstName} ${s.lastName}`, date: s.deletedAt }));
+            const delEvs = state.evidences.filter(e => e.deleted).map(e => ({ type: 'evidence', id: e.id, desc: `Evidencia: ${e.title} (${e.fileName})`, date: e.deletedAt }));
+            const delMans = state.manuals.filter(m => m.deleted).map(m => ({ type: 'manual', id: m.id, desc: `Calificación manual: ${m.title}`, date: m.deletedAt }));
+            const items = [...delStudents, ...delEvs, ...delMans].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+            const badge = document.getElementById('trash-badge');
+            if (items.length > 0) {
+                badge.textContent = items.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            const tbody = document.getElementById('trash-table-body');
+            if (items.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-12 text-center text-slate-400">La papelera está vacía.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = items.map(item => `
+                <tr>
+                    <td class="px-4 py-3 uppercase text-xs font-semibold text-slate-500">${item.type === 'student' ? 'Alumno' : item.type === 'evidence' ? 'Evidencia' : 'Manual'}</td>
+                    <td class="px-4 py-3 font-medium text-slate-800">${item.desc}</td>
+                    <td class="px-4 py-3 text-slate-500 text-xs">${item.date || '—'}</td>
+                    <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+                        <button onclick="restoreFromTrash('${item.type}', '${item.id}')" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg text-xs font-medium">Restaurar</button>
+                        <button onclick="confirmPermanentDelete('${item.type}', '${item.id}')" class="px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-medium">Eliminar definitivamente</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('history-table-body');
+            if (state.history.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="3" class="px-4 py-12 text-center text-slate-400">Sin registros todavía.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = state.history.slice(0, 100).map(h => `
+                <tr>
+                    <td class="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">${h.timestamp}</td>
+                    <td class="px-4 py-2.5 text-xs font-semibold text-slate-700">${h.entity}</td>
+                    <td class="px-4 py-2.5 text-xs text-slate-600">${h.change}</td>
+                </tr>
+            `).join('');
+        }
+
+        // ============================================================
+        // CRUD OPERATIONS
+        // ============================================================
+        function openStudentModal(id = null) {
+            document.getElementById('stu-id').value = id || '';
+            if (id) {
+                const s = state.students.find(x => x.id === id);
+                document.getElementById('modal-student-title').textContent = 'Editar Alumno';
+                document.getElementById('stu-first').value = s.firstName;
+                document.getElementById('stu-last').value = s.lastName;
+            } else {
+                document.getElementById('modal-student-title').textContent = 'Agregar Alumno';
+                document.getElementById('form-student').reset();
+            }
+            document.getElementById('modal-student').classList.remove('hidden');
+        }
+
+        async function handleStudentSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('stu-id').value;
+            const firstName = document.getElementById('stu-first').value.trim();
+            const lastName = document.getElementById('stu-last').value.trim();
+            if (!firstName || !lastName) return;
+
+            if (id) {
+                const s = state.students.find(x => x.id === id);
+                const oldName = `${s.firstName} ${s.lastName}`;
+                s.firstName = firstName;
+                s.lastName = lastName;
+                addHistory('Alumno', `Editó nombre: "${oldName}" → "${firstName} ${lastName}"`);
+                showToast('Alumno actualizado correctamente');
+            } else {
+                state.students.push({
+                    id: uid(),
+                    firstName,
+                    lastName,
+                    deleted: false,
+                    deletedAt: null,
+                    createdAt: getNowLocal().full
+                });
+                addHistory('Alumno', `Registró alumno: "${firstName} ${lastName}"`);
+                showToast('Alumno agregado correctamente');
+            }
+            await saveState();
+            closeModal('modal-student');
+            renderAll();
+        }
+
+        function confirmDeleteStudent(id) {
+            const s = state.students.find(x => x.id === id);
+            openConfirm('¿Estás segura de que deseas eliminar este registro?', `El alumno "${s.firstName} ${s.lastName}" se moverá a la Papelera.`, async () => {
+                s.deleted = true;
+                s.deletedAt = getNowLocal().full;
+                addHistory('Alumno', `Envió a papelera: "${s.firstName} ${s.lastName}"`);
+                await saveState();
+                showToast('Alumno movido a la papelera', 'info');
+                renderAll();
+            });
+        }
+
+        async function handleEvidenceSubmit(e) {
+            e.preventDefault();
+            const studentId = document.getElementById('ev-student').value;
+            const title = document.getElementById('ev-title').value.trim();
+            const fileInput = document.getElementById('ev-file');
+            const file = fileInput.files[0];
+            const gradeVal = document.getElementById('ev-grade').value;
+            const pctVal = document.getElementById('ev-percentage').value;
+            const notes = document.getElementById('ev-notes').value.trim();
+
+            if (!file) return showToast('Debes seleccionar un archivo PDF o PNG', 'error');
+            const validTypes = ['application/pdf', 'image/png'];
+            if (!validTypes.includes(file.type) && !file.name.toLowerCase().endsWith('.pdf') && !file.name.toLowerCase().endsWith('.png')) {
+                return showToast('Solo se permiten archivos en formato PDF o PNG', 'error');
+            }
+            if (gradeVal !== '' && (parseFloat(gradeVal) < 0 || parseFloat(gradeVal) > state.settings.scale)) {
+                return showToast(`La calificación debe estar entre 0 y ${state.settings.scale}`, 'error');
+            }
+
+            const fileId = uid();
+            try {
+                await saveFileBlob(fileId, file, file.name, file.type || 'application/octet-stream');
+                const { date, time } = getNowLocal();
+                state.evidences.push({
+                    id: uid(),
+                    studentId,
+                    title,
+                    fileName: file.name,
+                    fileType: file.type,
+                    fileId,
+                    date,
+                    time,
+                    grade: gradeVal !== '' ? parseFloat(gradeVal) : null,
+                    percentage: pctVal !== '' ? parseFloat(pctVal) : null,
+                    notes,
+                    deleted: false,
+                    deletedAt: null,
+                    createdAt: `${date} ${time}`
+                });
+                const st = state.students.find(s => s.id === studentId);
+                addHistory('Evidencia', `Subió "${title}" (${file.name}) para ${st ? st.firstName + ' ' + st.lastName : ''}`);
+                await saveState();
+                document.getElementById('form-evidence').reset();
+                showToast('Evidencia guardada con fecha y hora automática');
+                renderAll();
+            } catch (err) {
+                showToast('Error al guardar el archivo. Intenta de nuevo.', 'error');
+            }
+        }
+
+        async function handleManualSubmit(e) {
+            e.preventDefault();
+            const studentId = document.getElementById('man-student').value;
+            const title = document.getElementById('man-title').value.trim();
+            const gradeVal = document.getElementById('man-grade').value;
+            const pctVal = document.getElementById('man-percentage').value;
+            const notes = document.getElementById('man-notes').value.trim();
+
+            if (parseFloat(gradeVal) < 0 || parseFloat(gradeVal) > state.settings.scale) {
+                return showToast(`La calificación debe estar entre 0 y ${state.settings.scale}`, 'error');
+            }
+
+            const { date, time } = getNowLocal();
+            state.manuals.push({
+                id: uid(),
+                studentId,
+                title,
+                grade: parseFloat(gradeVal),
+                percentage: pctVal !== '' ? parseFloat(pctVal) : null,
+                notes,
+                date,
+                time,
+                deleted: false,
+                deletedAt: null,
+                createdAt: `${date} ${time}`
+            });
+            const st = state.students.find(s => s.id === studentId);
+            addHistory('Calificación Manual', `Registró "${title}" (${gradeVal}) para ${st ? st.firstName + ' ' + st.lastName : ''}`);
+            await saveState();
+            document.getElementById('form-manual').reset();
+            showToast('Calificación manual registrada');
+            renderAll();
+        }
+
+        function openEditRecord(id, type) {
+            const list = type === 'evidence' ? state.evidences : state.manuals;
+            const rec = list.find(r => r.id === id);
+            if (!rec) return;
+            document.getElementById('edit-rec-id').value = id;
+            document.getElementById('edit-rec-type').value = type;
+            document.getElementById('edit-rec-title').value = rec.title;
+            document.getElementById('edit-rec-grade').value = rec.grade !== null ? rec.grade : '';
+            document.getElementById('edit-rec-pct').value = rec.percentage !== null ? rec.percentage : '';
+            document.getElementById('edit-rec-date').value = rec.date || '';
+            document.getElementById('edit-rec-time').value = rec.time || '';
+            document.getElementById('edit-rec-notes').value = rec.notes || '';
+            document.getElementById('edit-rec-file').value = '';
+            document.getElementById('edit-file-wrapper').classList.toggle('hidden', type !== 'evidence');
+            document.getElementById('modal-edit-title').textContent = type === 'evidence' ? 'Editar Evidencia' : 'Editar Calificación Manual';
+            document.getElementById('modal-edit-record').classList.remove('hidden');
+        }
+
+        async function handleEditRecordSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-rec-id').value;
+            const type = document.getElementById('edit-rec-type').value;
+            const list = type === 'evidence' ? state.evidences : state.manuals;
+            const rec = list.find(r => r.id === id);
+            if (!rec) return;
+
+            const gradeVal = document.getElementById('edit-rec-grade').value;
+            if (gradeVal !== '' && (parseFloat(gradeVal) < 0 || parseFloat(gradeVal) > state.settings.scale)) {
+                return showToast(`La calificación debe estar entre 0 y ${state.settings.scale}`, 'error');
+            }
+
+            rec.title = document.getElementById('edit-rec-title').value.trim();
+            rec.grade = gradeVal !== '' ? parseFloat(gradeVal) : null;
+            const pctVal = document.getElementById('edit-rec-pct').value;
+            rec.percentage = pctVal !== '' ? parseFloat(pctVal) : null;
+            rec.date = document.getElementById('edit-rec-date').value;
+            rec.time = document.getElementById('edit-rec-time').value;
+            rec.notes = document.getElementById('edit-rec-notes').value.trim();
+
+            if (type === 'evidence') {
+                const newFile = document.getElementById('edit-rec-file').files[0];
+                if (newFile) {
+                    const newFileId = uid();
+                    await saveFileBlob(newFileId, newFile, newFile.name, newFile.type);
+                    rec.fileId = newFileId;
+                    rec.fileName = newFile.name;
+                    rec.fileType = newFile.type;
+                }
+            }
+
+            addHistory(type === 'evidence' ? 'Evidencia' : 'Calificación Manual', `Editó "${rec.title}"`);
+            await saveState();
+            closeModal('modal-edit-record');
+            showToast('Cambios guardados');
+            renderAll();
+        }
+
+        function confirmDeleteRecord(id, type) {
+            const list = type === 'evidence' ? state.evidences : state.manuals;
+            const rec = list.find(r => r.id === id);
+            openConfirm('¿Estás segura de que deseas eliminar este registro?', `"${rec.title}" se moverá a la Papelera de reciclaje.`, async () => {
+                rec.deleted = true;
+                rec.deletedAt = getNowLocal().full;
+                addHistory(type === 'evidence' ? 'Evidencia' : 'Calificación Manual', `Envió a papelera: "${rec.title}"`);
+                await saveState();
+                showToast('Registro movido a la papelera', 'info');
+                renderAll();
+            });
+        }
+
+        async function restoreFromTrash(type, id) {
+            const list = type === 'student' ? state.students : type === 'evidence' ? state.evidences : state.manuals;
+            const item = list.find(x => x.id === id);
+            if (!item) return;
+            item.deleted = false;
+            item.deletedAt = null;
+            addHistory('Papelera', `Restauró: "${item.title || (item.firstName + ' ' + item.lastName)}"`);
+            await saveState();
+            showToast('Registro restaurado correctamente');
+            renderAll();
+        }
+
+        function confirmPermanentDelete(type, id) {
+            openConfirm('Eliminar definitivamente', 'Esta acción NO se puede deshacer. ¿Deseas eliminar este registro permanentemente?', async () => {
+                if (type === 'student') {
+                    state.students = state.students.filter(s => s.id !== id);
+                } else if (type === 'evidence') {
+                    const ev = state.evidences.find(e => e.id === id);
+                    if (ev && ev.fileId) await deleteFileBlob(ev.fileId);
+                    state.evidences = state.evidences.filter(e => e.id !== id);
+                } else {
+                    state.manuals = state.manuals.filter(m => m.id !== id);
+                }
+                addHistory('Papelera', `Eliminó definitivamente un registro (${type})`);
+                await saveState();
+                showToast('Registro eliminado definitivamente', 'info');
+                renderAll();
+            });
+        }
+
+        // ============================================================
+        // FILE VIEWER & DOWNLOAD
+        // ============================================================
+        async function viewFile(fileId, title) {
+            const record = await getFileBlob(fileId);
+            if (!record) return showToast('Archivo no encontrado en el almacenamiento local', 'error');
+            if (currentViewerUrl) URL.revokeObjectURL(currentViewerUrl);
+            currentViewerUrl = URL.createObjectURL(record.blob);
+            document.getElementById('viewer-title').textContent = `${title} — ${record.name}`;
+            const dl = document.getElementById('viewer-download');
+            dl.href = currentViewerUrl;
+            dl.download = record.name;
+
+            const body = document.getElementById('viewer-body');
+            if (record.type === 'application/pdf' || record.name.toLowerCase().endsWith('.pdf')) {
+                body.innerHTML = `<iframe src="${currentViewerUrl}" class="w-full h-full rounded-lg bg-white border border-slate-200"></iframe>`;
+            } else {
+                body.innerHTML = `<img src="${currentViewerUrl}" alt="${record.name}" class="max-w-full max-h-full rounded-lg shadow-md object-contain">`;
+            }
+            document.getElementById('modal-viewer').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeViewer() {
+            closeModal('modal-viewer');
+            if (currentViewerUrl) {
+                URL.revokeObjectURL(currentViewerUrl);
+                currentViewerUrl = null;
+            }
+        }
+
+        async function downloadFile(fileId, fileName) {
+            const record = await getFileBlob(fileId);
+            if (!record) return showToast('Archivo no encontrado', 'error');
+            const url = URL.createObjectURL(record.blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function printProfile() {
+            window.print();
+        }
+
+        // ============================================================
+        // SETTINGS, EXPORT CSV & JSON BACKUP/RESTORE
+        // ============================================================
+        function openSettingsModal() {
+            document.getElementById('setting-scale').value = state.settings.scale;
+            document.getElementById('setting-sb-url').value = state.settings.supabaseUrl || '';
+            document.getElementById('setting-sb-key').value = state.settings.supabaseKey || '';
+            document.getElementById('modal-settings').classList.remove('hidden');
+        }
+
+        async function saveSettings() {
+            state.settings.scale = parseInt(document.getElementById('setting-scale').value, 10) || 10;
+            state.settings.supabaseUrl = document.getElementById('setting-sb-url').value.trim();
+            state.settings.supabaseKey = document.getElementById('setting-sb-key').value.trim();
+            addHistory('Configuración', `Actualizó escala a 0-${state.settings.scale}`);
+            await saveState();
+            closeModal('modal-settings');
+            showToast('Configuración guardada');
+            renderAll();
+        }
+
+        function openBackupModal() {
+            document.getElementById('modal-backup').classList.remove('hidden');
+        }
+
+        function downloadJSONBackup() {
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `respaldo_evidencias_${getNowLocal().date}.json`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Respaldo JSON descargado');
+        }
+
+        async function restoreJSONBackup(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                if (!Array.isArray(parsed.students) || !Array.isArray(parsed.evidences)) {
+                    throw new Error('Formato inválido');
+                }
+                state = parsed;
+                addHistory('Respaldo', `Restauró respaldo desde "${file.name}"`);
+                await saveState();
+                closeModal('modal-backup');
+                showToast('Información restaurada correctamente');
+                renderAll();
+            } catch (err) {
+                showToast('El archivo de respaldo no es válido', 'error');
+            }
+        }
+
+        function exportCSV() {
+            const students = getActiveStudents().sort((a, b) => a.lastName.localeCompare(b.lastName));
+            if (students.length === 0) return showToast('No hay alumnos para exportar', 'info');
+
+            const rows = [['Número', 'Apellidos', 'Nombre', 'Evidencias (archivos)', 'Actividades manuales', '% Configurado', 'Resultado Ponderado', 'Promedio Simple']];
+            students.forEach((s, i) => {
+                const st = calculateStudentStats(s.id);
+                rows.push([
+                    i + 1,
+                    `"${s.lastName}"`,
+                    `"${s.firstName}"`,
+                    st.evidencesCount,
+                    st.manualsCount,
+                    `${st.totalPct}%`,
+                    st.weightedResult !== null ? st.weightedResult : 'Pendiente',
+                    st.simpleAvg !== null ? st.simpleAvg : 'Pendiente'
+                ]);
+            });
+            const csvContent = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `calificaciones_${getNowLocal().date}.csv`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Lista exportada a CSV');
+        }
+
+        // ============================================================
+        // INITIALIZE APP
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await initDB();
+                await loadState();
+            } catch (err) {
+                console.error('IndexedDB error:', err);
+            }
+            renderAll();
+        });
+    </script>
+</body>
+</html>
